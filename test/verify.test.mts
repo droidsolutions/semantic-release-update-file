@@ -152,6 +152,26 @@ describe("verify", function () {
       .to.be.rejectedWith(AggregateError, "Each TOML file replacement must have a key and a value set!");
   });
 
+  for (const key of ["", ".version", "project.", "project..version", 1]) {
+    it(`should return an error when file type is toml and a replacement key is ${JSON.stringify(key)}`, async function () {
+      const config: UserConfig = {
+        files: [
+          {
+            type: FILE_TYPE_TOML,
+            path: "some/path",
+            replacements: [{ key, value: "${nextRelease.version}" }],
+          } as unknown as TomlFileSpec,
+        ],
+      };
+      await chai
+        .expect(verify(config))
+        .to.be.rejectedWith(
+          AggregateError,
+          "Each TOML file replacement key must be a dotted path without empty segments!",
+        );
+    });
+  }
+
   it("should return an error when file type is containerfile and a label has no value", async function () {
     const config: UserConfig = {
       files: [{ type: FILE_TYPE_CONTAINERFILE, path: "some/path" } as unknown as XmlFileSpec],

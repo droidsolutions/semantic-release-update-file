@@ -162,13 +162,79 @@ const parseTomlTablePath = (path: string): string[] =>
  * @returns The value as a TOML string including its quotes.
  */
 const toTomlString = (value: string, literal: boolean): string => {
-  if (literal && !/['\r\n]/.test(value)) {
+  // A literal string can hold anything but a single quote and control characters other than tab.
+  // eslint-disable-next-line no-control-regex
+  if (literal && !/['\x00-\x08\x0a-\x1f\x7f]/.test(value)) {
     return `'${value}'`;
   }
 
-  const escapes: Record<string, string> = { "\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+  const escapes: Record<string, string> = {
+    "\\": "\\\\",
+    '"': '\\"',
+    "\b": "\\b",
+    "\t": "\\t",
+    "\n": "\\n",
+    "\f": "\\f",
+    "\r": "\\r",
+  };
 
-  return `"${value.replace(/[\\"\n\r\t]/g, (char) => escapes[char])}"`;
+  // eslint-disable-next-line no-control-regex
+  const escaped = value.replace(/[\\"\x00-\x1f\x7f]/g, (char) => {
+    return escapes[char] ?? `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`;
+  });
+
+  return `"${escaped}"`;
+};
+
+/** The delimiter of an open multi-line string, or null outside of one. */
+type TomlMultiLineState = '"""' | "'''" | null;
+
+/**
+ * Scans a line for multi-line strings that it opens or closes. Single-line strings and comments are skipped, so
+ * triple quotes inside them do not count.
+ *
+ * @param line The line without its line ending.
+ * @param state The multi-line string that is open at the start of the line.
+ * @returns The multi-line string that is open at the end of the line.
+ */
+const scanTomlMultiLineStrings = (line: string, state: TomlMultiLineState): TomlMultiLineState => {
+  let i = 0;
+
+  while (i < line.length) {
+    if (state !== null) {
+      // Basic strings may escape quotes, literal strings can not.
+      if (state === '"""' && line[i] === "\\") {
+        i += 2;
+      } else if (line.startsWith(state, i)) {
+        i += 3;
+        // Up to two quotes directly before the closing delimiter belong to the content.
+        for (let extra = 0; extra < 2 && line[i] === state[0]; extra++) {
+          i++;
+        }
+        state = null;
+      } else {
+        i++;
+      }
+    } else if (line[i] === "#") {
+      break;
+    } else if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
+      state = line.slice(i, i + 3) as TomlMultiLineState;
+      i += 3;
+    } else if (line[i] === '"') {
+      i++;
+      while (i < line.length && line[i] !== '"') {
+        i += line[i] === "\\" ? 2 : 1;
+      }
+      i++;
+    } else if (line[i] === "'") {
+      i = line.indexOf("'", i + 1);
+      i = i === -1 ? line.length : i + 1;
+    } else {
+      i++;
+    }
+  }
+
+  return state;
 };
 
 /**
@@ -195,11 +261,20 @@ export const updateToml = (content: string, replacements: TomlReplacement[], con
 
     // The root table holds the keys before the first header. Null marks an array of tables, which is never matched.
     let currentTable: string | null = "";
+    let multiLineString: TomlMultiLineState = null;
     let lineIndex = -1;
     let match: RegExpExecArray | null = null;
 
     for (let i = 0; i < lines.length; i += 2) {
       const line = lines[i];
+      // Lines inside a multi-line string are content, they can neither be a header nor a key.
+      const insideString = multiLineString !== null;
+      multiLineString = scanTomlMultiLineStrings(line, multiLineString);
+
+      if (insideString) {
+        continue;
+      }
+
       const header = TOML_TABLE_HEADER.exec(line);
 
       if (header) {

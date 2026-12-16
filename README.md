@@ -227,7 +227,7 @@ Only the line of each key is changed. Comments, formatting, the order of keys an
 
 The key must exist in the table and hold a single-line string, otherwise the release **fails** with an error. Unlike XML files this is intentional, so a release can not silently pass while the file keeps the old version. As with XML files a replacement whose value renders to an empty string is skipped and logged.
 
-Limitations: the table is found by its `[table]` header, so keys in inline tables (`project = { version = "0.1.0" }`), dotted keys inside a table (`project.version = "0.1.0"`), quoted keys and multi-line strings are not supported. Arrays of tables (`[[package]]`) can not be addressed either.
+Limitations: the table is found by its `[table]` header, so keys in inline tables (`project = { version = "0.1.0" }`), dotted keys inside a table (`project.version = "0.1.0"`), quoted keys and keys with a multi-line string value are not supported. Arrays of tables (`[[package]]`) can not be addressed either. Lines inside multi-line strings are never taken for a table header or a key.
 
 #### label
 

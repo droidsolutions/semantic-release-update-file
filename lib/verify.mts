@@ -39,7 +39,15 @@ export const verify = async (pluginConfig: Config & UserConfig): Promise<void> =
       }
 
       if (file.type === FILE_TYPE_TOML) {
-        errors.push(...verifyReplacements(file.replacements, "TOML"));
+        const replacementErrors = verifyReplacements(file.replacements, "TOML");
+        errors.push(...replacementErrors);
+
+        if (
+          replacementErrors.length === 0 &&
+          !file.replacements.every((rp) => typeof rp.key === "string" && rp.key.split(".").every(Boolean))
+        ) {
+          errors.push("Each TOML file replacement key must be a dotted path without empty segments!");
+        }
       }
 
       if (file.type === FILE_TYPE_CONTAINERFILE && !file.label) {

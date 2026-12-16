@@ -761,6 +761,70 @@ version: 1.0.0`;
       chai.expect(actual).to.equal('[project]\nname = "a\\nb"\n');
     });
 
+    it("should escape other control characters in the value", function () {
+      const actual = updateToml(
+        '[project]\nname = "a"\n',
+        [{ key: "project.name", value: "\b\f\u0000\u001f\u007f" }],
+        context,
+      );
+
+      chai.expect(actual).to.equal('[project]\nname = "\\b\\f\\u0000\\u001F\\u007F"\n');
+    });
+
+    it("should write a double quoted string when the value contains a control character", function () {
+      const actual = updateToml("[project]\nname = 'a'\n", [{ key: "project.name", value: "a\u0001" }], context);
+
+      chai.expect(actual).to.equal('[project]\nname = "a\\u0001"\n');
+    });
+
+    it("should keep a tab in a literal string", function () {
+      const actual = updateToml("[project]\nname = 'a'\n", [{ key: "project.name", value: "a\tb" }], context);
+
+      chai.expect(actual).to.equal("[project]\nname = 'a\tb'\n");
+    });
+
+    it("should ignore a key line inside a multi-line basic string", function () {
+      const content = '[project]\ndescription = """\nversion = "9.9.9"\n"""\nversion = "0.1.0"\n';
+
+      const actual = updateToml(content, [{ key: "project.version", value: "${nextRelease.version}" }], context);
+
+      chai.expect(actual).to.equal(content.replace("0.1.0", "1.2.0"));
+    });
+
+    it("should ignore a table header inside a multi-line literal string", function () {
+      const content = "[project]\ndescription = '''\n[tool.x]\n'''\nversion = \"0.1.0\"\n";
+
+      const actual = updateToml(content, [{ key: "project.version", value: "${nextRelease.version}" }], context);
+
+      chai.expect(actual).to.equal(content.replace("0.1.0", "1.2.0"));
+    });
+
+    it("should not end a multi-line basic string at escaped quotes", function () {
+      const content = '[project]\ndescription = """\na \\""" b\nversion = "9.9.9"\n"""\nversion = "0.1.0"\n';
+
+      const actual = updateToml(content, [{ key: "project.version", value: "${nextRelease.version}" }], context);
+
+      chai.expect(actual).to.equal(content.replace("0.1.0", "1.2.0"));
+    });
+
+    it("should end a multi-line string at closing quotes followed by quotes of its content", function () {
+      const content = `[project]\ndescription = """a\nb""""  # "'''\nversion = "0.1.0"\n`;
+
+      const actual = updateToml(content, [{ key: "project.version", value: "${nextRelease.version}" }], context);
+
+      chai.expect(actual).to.equal(content.replace("0.1.0", "1.2.0"));
+    });
+
+    for (const line of [`a = """x"""`, `a = '''x'''`, `a = '"""'`, `a = "'''"`, `a = "\\" '''"`, `a = 1  # """`]) {
+      it(`should not open a multi-line string for ${line}`, function () {
+        const content = `[project]\n${line}\nversion = "0.1.0"\n`;
+
+        const actual = updateToml(content, [{ key: "project.version", value: "${nextRelease.version}" }], context);
+
+        chai.expect(actual).to.equal(content.replace("0.1.0", "1.2.0"));
+      });
+    }
+
     it("should skip and log a replacement whose value would be empty", function () {
       const content = '[project]\nversion = "0.1.0"\n';
 
