@@ -1,7 +1,13 @@
 import fs from "node:fs";
 import { access } from "node:fs/promises";
 import type { Config } from "semantic-release";
-import { FILE_TYPE_CONTAINERFILE, FILE_TYPE_K8S, FILE_TYPE_XML, supportedFileTypes } from "./supportedFileTypes.mjs";
+import {
+  FILE_TYPE_CONTAINERFILE,
+  FILE_TYPE_K8S,
+  FILE_TYPE_TOML,
+  FILE_TYPE_XML,
+  supportedFileTypes,
+} from "./supportedFileTypes.mjs";
 import type { UserConfig } from "./UserConfig.mjs";
 
 /**
@@ -29,21 +35,11 @@ export const verify = async (pluginConfig: Config & UserConfig): Promise<void> =
       }
 
       if (file.type === FILE_TYPE_XML) {
-        if (!file.replacements) {
-          errors.push("XML files must be given replacements!");
-        } else if (!Array.isArray(file.replacements)) {
-          errors.push("XML file replacements must be an array!");
-        } else {
-          for (const rp of file.replacements) {
-            if (
-              !Object.prototype.hasOwnProperty.call(rp, "key") ||
-              !Object.prototype.hasOwnProperty.call(rp, "value")
-            ) {
-              errors.push("Each XML file replacement must have a key and a value set!");
-              break;
-            }
-          }
-        }
+        errors.push(...verifyReplacements(file.replacements, "XML"));
+      }
+
+      if (file.type === FILE_TYPE_TOML) {
+        errors.push(...verifyReplacements(file.replacements, "TOML"));
       }
 
       if (file.type === FILE_TYPE_CONTAINERFILE && !file.label) {
@@ -71,4 +67,26 @@ export const verify = async (pluginConfig: Config & UserConfig): Promise<void> =
     const causes = errors.map((error) => (typeof error === "string" ? new Error(error) : error));
     throw new AggregateError(causes, causes.map((error) => error.message).join("\n"));
   }
+};
+
+/**
+ * Checks that replacements are an array of entries that each have a key and a value.
+ *
+ * @param replacements The configured replacements.
+ * @param format The name of the file format, used in the error messages.
+ * @returns The problems found, empty if the replacements are valid.
+ */
+const verifyReplacements = (replacements: unknown, format: string): string[] => {
+  if (!replacements) {
+    return [`${format} files must be given replacements!`];
+  }
+
+  if (!Array.isArray(replacements)) {
+    return [`${format} file replacements must be an array!`];
+  }
+
+  const isComplete = (rp: unknown): boolean =>
+    Object.prototype.hasOwnProperty.call(rp, "key") && Object.prototype.hasOwnProperty.call(rp, "value");
+
+  return replacements.every(isComplete) ? [] : [`Each ${format} file replacement must have a key and a value set!`];
 };

@@ -2,9 +2,15 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 import { readFile, writeFile } from "node:fs/promises";
 import type { Config, PrepareContext } from "semantic-release";
-import { FILE_TYPE_CONTAINERFILE, FILE_TYPE_FLUTTER, FILE_TYPE_K8S, FILE_TYPE_XML } from "./supportedFileTypes.mjs";
+import {
+  FILE_TYPE_CONTAINERFILE,
+  FILE_TYPE_FLUTTER,
+  FILE_TYPE_K8S,
+  FILE_TYPE_TOML,
+  FILE_TYPE_XML,
+} from "./supportedFileTypes.mjs";
 import type { UserConfig } from "./UserConfig.mjs";
-import { updateContainerfile, updateK8sYaml, updatePubspecVersion, updateXml } from "./versionReplacer.mjs";
+import { updateContainerfile, updateK8sYaml, updatePubspecVersion, updateToml, updateXml } from "./versionReplacer.mjs";
 
 /**
  * Executes the prepare step of the Semantic Release plugin.
@@ -74,6 +80,9 @@ export const prepare = async (pluginConfig: Config & UserConfig, context: Prepar
           break;
         case FILE_TYPE_CONTAINERFILE:
           content = updateContainerfile(content, file.label, context);
+          break;
+        case FILE_TYPE_TOML:
+          content = updateToml(content, file.replacements, context);
           break;
       }
 

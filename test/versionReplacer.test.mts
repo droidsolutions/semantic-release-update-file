@@ -1,4 +1,5 @@
 import * as chai from "chai";
+import { readFileSync } from "node:fs";
 import type { PrepareContext } from "semantic-release";
 import Sinon, { type SinonSpy } from "sinon";
 import {
@@ -6,6 +7,7 @@ import {
   updateK8sYaml,
   updatePubspecVersion,
   updateVersionPropertyInYaml,
+  updateToml,
   updateXml,
 } from "../lib/versionReplacer.mjs";
 
@@ -571,6 +573,203 @@ version: 0.9.0`;
 version: 1.0.0`;
 
       chai.expect(actual).to.equal(expected);
+    });
+  });
+
+  context("updateToml", function () {
+    let context: PrepareContext;
+    const fixture = readFileSync(new URL("./Fixture/pyproject.toml", import.meta.url)).toString();
+
+    beforeEach(function () {
+      context = {
+        nextRelease: { version: "1.2.0", gitHead: "", gitTag: "", notes: "", type: "minor", channel: "", name: "" },
+        logger: {
+          error: Sinon.spy() as any,
+          log: Sinon.spy() as any,
+        } as any,
+        env: {
+          CI_COMMIT_SHA: "997f96fd00c3898141b7fc10b1d53ba476a41017",
+        },
+        branch: { name: "main" },
+      } as unknown as PrepareContext;
+    });
+
+    it("should only change the version line of the addressed table", function () {
+      const actual = updateToml(fixture, [{ key: "project.version", value: "${nextRelease.version}" }], context);
+
+      chai.expect(actual).to.equal(fixture.replace('version = "0.1.0"  # set by', 'version = "1.2.0"  # set by'));
+    });
+
+    it("should address nested tables by their dotted path", function () {
+      const actual = updateToml(
+        fixture,
+        [{ key: "tool.hatch.version.version", value: "${nextRelease.version}" }],
+        context,
+      );
+
+      chai.expect(actual).to.equal(fixture.replace('version = "0.0.0"', 'version = "1.2.0"'));
+    });
+
+    it("should update a top-level key before the first table", function () {
+      const actual = updateToml(fixture, [{ key: "schema", value: "2" }], context);
+
+      chai.expect(actual).to.equal(fixture.replace('schema = "1"', 'schema = "2"'));
+    });
+
+    it("should not match a top-level key inside a table", function () {
+      chai
+        .expect(() => updateToml(fixture, [{ key: "version", value: "${nextRelease.version}" }], context))
+        .to.throw(Error, "Unable to match key version in toml file.");
+    });
+
+    it("should throw when the key is not in the table", function () {
+      chai
+        .expect(() => updateToml(fixture, [{ key: "project.license", value: "MIT" }], context))
+        .to.throw(Error, "Unable to match key project.license in toml file.");
+    });
+
+    it("should throw when the table does not exist", function () {
+      chai
+        .expect(() => updateToml(fixture, [{ key: "tool.poetry.version", value: "${nextRelease.version}" }], context))
+        .to.throw(Error, "Unable to match key tool.poetry.version in toml file.");
+    });
+
+    it("should end a table at an array of tables header", function () {
+      const content = `[project]\nname = "a"\n\n[[project.authors]]\nversion = "0.1.0"\n`;
+
+      chai
+        .expect(() => updateToml(content, [{ key: "project.version", value: "${nextRelease.version}" }], context))
+        .to.throw(Error, "Unable to match key project.version in toml file.");
+    });
+
+    it("should keep single quotes of a literal string", function () {
+      const actual = updateToml(
+        "[project]\nversion = '0.1.0'\n",
+        [{ key: "project.version", value: "${nextRelease.version}" }],
+        context,
+      );
+
+      chai.expect(actual).to.equal("[project]\nversion = '1.2.0'\n");
+    });
+
+    it("should write a double quoted string when the value contains a single quote", function () {
+      const actual = updateToml("[project]\nname = 'a'\n", [{ key: "project.name", value: "it's" }], context);
+
+      chai.expect(actual).to.equal('[project]\nname = "it\'s"\n');
+    });
+
+    it("should escape backslashes and double quotes in basic strings", function () {
+      const actual = updateToml('[project]\nname = "a"\n', [{ key: "project.name", value: 'say "hi" \\o/' }], context);
+
+      chai.expect(actual).to.equal('[project]\nname = "say \\"hi\\" \\\\o/"\n');
+    });
+
+    it("should keep whitespace, indentation and a trailing comment", function () {
+      const actual = updateToml(
+        '[project]\n  version\t=   "0.1.0"   # managed\n',
+        [{ key: "project.version", value: "${nextRelease.version}" }],
+        context,
+      );
+
+      chai.expect(actual).to.equal('[project]\n  version\t=   "1.2.0"   # managed\n');
+    });
+
+    it("should match table headers with whitespace and a comment", function () {
+      const actual = updateToml(
+        '[ tool . poetry ]  # poetry\nversion = "0.1.0"\n',
+        [{ key: "tool.poetry.version", value: "${nextRelease.version}" }],
+        context,
+      );
+
+      chai.expect(actual).to.equal('[ tool . poetry ]  # poetry\nversion = "1.2.0"\n');
+    });
+
+    it("should keep CRLF line endings", function () {
+      const actual = updateToml(
+        '[project]\r\nversion = "0.1.0"\r\n[tool.x]\r\nversion = "0.1.0"\r\n',
+        [{ key: "project.version", value: "${nextRelease.version}" }],
+        context,
+      );
+
+      chai.expect(actual).to.equal('[project]\r\nversion = "1.2.0"\r\n[tool.x]\r\nversion = "0.1.0"\r\n');
+    });
+
+    it("should match the key literally", function () {
+      chai
+        .expect(() => updateToml('[project]\nversion = "0.1.0"\n', [{ key: "project.vers?ion", value: "1" }], context))
+        .to.throw(Error, "Unable to match key project.vers?ion in toml file.");
+    });
+
+    it("should not match a key that only starts with the configured key", function () {
+      chai
+        .expect(() => updateToml('[project]\nversion-file = "x"\n', [{ key: "project.version", value: "1" }], context))
+        .to.throw(Error, "Unable to match key project.version in toml file.");
+    });
+
+    it("should render the value with the context and env", function () {
+      const actual = updateToml(
+        '[tool.build]\nbranch = ""\ncommit = ""\n',
+        [
+          { key: "tool.build.branch", value: "${branch.name}" },
+          { key: "tool.build.commit", value: "${CI_COMMIT_SHA}" },
+        ],
+        context,
+      );
+
+      chai
+        .expect(actual)
+        .to.equal('[tool.build]\nbranch = "main"\ncommit = "997f96fd00c3898141b7fc10b1d53ba476a41017"\n');
+    });
+
+    it("should match quoted segments of a table header", function () {
+      const actual = updateToml(
+        '[tool."droid"]\nversion = "0.1.0"\n',
+        [{ key: "tool.droid.version", value: "${nextRelease.version}" }],
+        context,
+      );
+
+      chai.expect(actual).to.equal('[tool."droid"]\nversion = "1.2.0"\n');
+    });
+
+    it("should not end a table at a nested array inside a multi-line array", function () {
+      const content = '[project]\nmatrix = [\n  ["a"],\n]\nversion = "0.1.0"\n';
+
+      const actual = updateToml(content, [{ key: "project.version", value: "${nextRelease.version}" }], context);
+
+      chai.expect(actual).to.equal(content.replace("0.1.0", "1.2.0"));
+    });
+
+    it("should throw for multi-line basic string values", function () {
+      chai
+        .expect(() =>
+          updateToml('[project]\nversion = """0.1.0"""\n', [{ key: "project.version", value: "1" }], context),
+        )
+        .to.throw(Error, "Unable to match key project.version in toml file.");
+    });
+
+    it("should throw for multi-line literal string values", function () {
+      chai
+        .expect(() =>
+          updateToml("[project]\nversion = '''0.1.0'''\n", [{ key: "project.version", value: "1" }], context),
+        )
+        .to.throw(Error, "Unable to match key project.version in toml file.");
+    });
+
+    it("should escape line breaks in the value", function () {
+      const actual = updateToml("[project]\nname = 'a'\n", [{ key: "project.name", value: "a\nb" }], context);
+
+      chai.expect(actual).to.equal('[project]\nname = "a\\nb"\n');
+    });
+
+    it("should skip and log a replacement whose value would be empty", function () {
+      const content = '[project]\nversion = "0.1.0"\n';
+
+      const actual = updateToml(content, [{ key: "project.version", value: "${branch.missing}" }], context);
+
+      chai.expect(actual).to.equal(content);
+      chai
+        .expect((context.logger.log as SinonSpy).args[0][0])
+        .to.equal("Skipping replacement of key project.version in toml file because value would be empty.");
     });
   });
 });

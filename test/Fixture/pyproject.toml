@@ -1,0 +1,25 @@
+# Fixture for the toml file type. The version in [tool.hatch.version] is a decoy and must stay untouched.
+schema = "1"
+
+[project]
+name = "droidchat"
+version = "0.1.0"  # set by semantic release
+description = 'A chat backend'
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+version = "8.0"
+testpaths = ["tests"]
+
+[tool.hatch.version]
+version = "0.0.0"
+path = "src/droidchat/__init__.py"
+
+[[tool.hatch.envs]]
+name = "default"

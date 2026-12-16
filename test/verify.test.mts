@@ -4,9 +4,10 @@ import {
   FILE_TYPE_CONTAINERFILE,
   FILE_TYPE_FLUTTER,
   FILE_TYPE_K8S,
+  FILE_TYPE_TOML,
   FILE_TYPE_XML,
 } from "../lib/supportedFileTypes.mjs";
-import type { K8sFileSpec, UserConfig, XmlFileSpec } from "../lib/UserConfig.mjs";
+import type { K8sFileSpec, TomlFileSpec, UserConfig, XmlFileSpec } from "../lib/UserConfig.mjs";
 import { verify } from "../lib/verify.mjs";
 
 chai.use(chaiAsPromised);
@@ -98,6 +99,57 @@ describe("verify", function () {
     await chai
       .expect(verify(config))
       .to.be.rejectedWith(AggregateError, "Each XML file replacement must have a key and a value set!");
+  });
+
+  it("should accept a toml file with replacements", async function () {
+    const config: UserConfig = {
+      files: [
+        {
+          type: FILE_TYPE_TOML,
+          path: "test/Fixture/pyproject.toml",
+          replacements: [{ key: "project.version", value: "${nextRelease.version}" }],
+        },
+      ],
+    };
+    await chai.expect(verify(config)).to.be.fulfilled;
+  });
+
+  it("should return an error when file type is toml and no replacements are set", async function () {
+    const config: UserConfig = {
+      files: [{ type: FILE_TYPE_TOML, path: "some/path" } as TomlFileSpec],
+    };
+    await chai.expect(verify(config)).to.be.rejectedWith(AggregateError, "TOML files must be given replacements!");
+  });
+
+  it("should return an error when file type is toml and replacements is not an array", async function () {
+    const config: UserConfig = {
+      files: [{ type: FILE_TYPE_TOML, path: "some/path", replacements: 1 } as unknown as TomlFileSpec],
+    };
+    await chai.expect(verify(config)).to.be.rejectedWith(AggregateError, "TOML file replacements must be an array!");
+  });
+
+  it("should return an error when file type is toml and a replacement has no key", async function () {
+    const config: UserConfig = {
+      files: [{ type: FILE_TYPE_TOML, path: "some/path", replacements: [{ value: "1" }] } as unknown as TomlFileSpec],
+    };
+    await chai
+      .expect(verify(config))
+      .to.be.rejectedWith(AggregateError, "Each TOML file replacement must have a key and a value set!");
+  });
+
+  it("should return an error when file type is toml and a replacement has no value", async function () {
+    const config: UserConfig = {
+      files: [
+        {
+          type: FILE_TYPE_TOML,
+          path: "some/path",
+          replacements: [{ key: "project.version" }],
+        } as unknown as TomlFileSpec,
+      ],
+    };
+    await chai
+      .expect(verify(config))
+      .to.be.rejectedWith(AggregateError, "Each TOML file replacement must have a key and a value set!");
   });
 
   it("should return an error when file type is containerfile and a label has no value", async function () {
