@@ -179,6 +179,41 @@ describe("prepare", function () {
       .to.equal('FROM alpine:latest\nLABEL org.opencontainers.image.version="v1.1.0"\n');
   });
 
+  it("should update keys in toml files", async function () {
+    const path = await createFile(
+      "pyproject.toml",
+      '[project]\nname = "app"\nversion = "1.0.0"  # managed\n\n[tool.other]\nversion = "1.0.0"\n',
+    );
+
+    await prepare(
+      { files: [{ type: "toml", path, replacements: [{ key: "project.version", value: "${nextRelease.version}" }] }] },
+      context,
+    );
+
+    chai
+      .expect(await readContent(path))
+      .to.equal('[project]\nname = "app"\nversion = "1.1.0"  # managed\n\n[tool.other]\nversion = "1.0.0"\n');
+  });
+
+  it("should fail and keep a toml file unchanged when a key is missing", async function () {
+    const content = '[project]\nname = "app"\n';
+    const path = await createFile("pyproject.toml", content);
+
+    await chai
+      .expect(
+        prepare(
+          {
+            files: [
+              { type: "toml", path, replacements: [{ key: "project.version", value: "${nextRelease.version}" }] },
+            ],
+          },
+          context,
+        ),
+      )
+      .to.be.rejectedWith("Unable to match key project.version in toml file.");
+    chai.expect(await readContent(path)).to.equal(content);
+  });
+
   it("should update every path of a file entry", async function () {
     const first = await createFile("first.csproj", "<Version>1.0.0</Version>");
     const second = await createFile("second.csproj", "<Version>1.0.0</Version>");
