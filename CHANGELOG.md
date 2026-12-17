@@ -1,3 +1,13 @@
+# [2.1.0-beta.1](https://github.com/droidsolutions/semantic-release-update-file/compare/v2.0.2...v2.1.0-beta.1) (2026-12-16)
+
+### Bug Fixes
+
+* **toml:** skip multi-line strings, escape control characters and reject empty keys ([a373953](https://github.com/droidsolutions/semantic-release-update-file/commit/a3739534da1e1cc706d28fe09cac43da0b8a9e04))
+
+### Features
+
+* add toml file type ([e42b80c](https://github.com/droidsolutions/semantic-release-update-file/commit/e42b80c1b7aacf1a8f129b8cbb58f16812d118f5))
+
 ## [2.0.2](https://github.com/droidsolutions/semantic-release-update-file/compare/v2.0.1...v2.0.2) (2026-11-16)
 
 

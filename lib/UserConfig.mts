@@ -2,6 +2,7 @@ import type {
   FILE_TYPE_CONTAINERFILE,
   FILE_TYPE_FLUTTER,
   FILE_TYPE_K8S,
+  FILE_TYPE_TOML,
   FILE_TYPE_XML,
   SupportedFileTypes,
 } from "./supportedFileTypes.mjs";
@@ -9,7 +10,7 @@ import type {
 /** Possible configuration for the plugin. */
 export interface UserConfig {
   /** A list of files to update during release. */
-  files: Array<K8sFileSpec | XmlFileSpec | FlutterFileSpec | ContainerFileSpec>;
+  files: Array<K8sFileSpec | XmlFileSpec | FlutterFileSpec | ContainerFileSpec | TomlFileSpec>;
 }
 
 /** Base spec for all files. */
@@ -48,6 +49,24 @@ export interface ContainerFileSpec extends FileSpec {
   type: typeof FILE_TYPE_CONTAINERFILE;
   /** The label to replace. */
   label: string;
+}
+
+/** A TOML file. */
+export interface TomlFileSpec extends FileSpec {
+  type: typeof FILE_TYPE_TOML;
+  /** A list of keys to set new values for. */
+  replacements: TomlReplacement[];
+}
+
+/** A key/value pair for TOML file replacements. */
+export interface TomlReplacement {
+  /**
+   * Dotted path to the key. The last segment is the key, the segments before it name the table, so `project.version`
+   * targets `version` in the `[project]` table. A key without a dot targets a top-level key before the first table.
+   */
+  key: string;
+  /** A lodash template for the new value, written as a TOML string. */
+  value: string;
 }
 
 /** A key/value pair for XML file replacements. */

@@ -99,7 +99,7 @@ This is a required field where you specify the path (relative to the root projec
 
 #### type
 
-One of the supported file types. Currently these are `k8s` for yaml files, `flutter` for Dart `pubspec.yaml` files, `xml` for XML files like Dotnet project files and `containerfile` for Dockerfiles.
+One of the supported file types. Currently these are `k8s` for yaml files, `flutter` for Dart `pubspec.yaml` files, `xml` for XML files like Dotnet project files, `containerfile` for Dockerfiles and `toml` for TOML files like Python `pyproject.toml` files.
 
 #### branches
 
@@ -157,7 +157,7 @@ For example if your last git tag is `v1.0.0` the version (without leading v) is 
 
 #### replacements
 
-Only required if type is `xml`. You can specify an array of key/value pairs that should be updated in the XML file. With this you can for example update the version and commit tags in a C# project file to for NuGet packages. For example consider the following .csproj file:
+Only required if type is `xml` or `toml`. For TOML files see [TOML replacements](#toml-replacements). You can specify an array of key/value pairs that should be updated in the XML file. With this you can for example update the version and commit tags in a C# project file to for NuGet packages. For example consider the following .csproj file:
 
 ```xml
 <Project>
@@ -193,6 +193,41 @@ With the following configuration Semantic Release would update the VersionPrefix
 Now the VersionPrefix is up to date (and you could in a later Semantic Release step create a NuGet package with the version in the file) and the RepositoryCommit points to the commit that triggered the release.
 
 The key must be a valid XML tag in the files you give. If it don't exist an error is logged but the execution of Semantic Release will continue. The value can be a fixed value as well as any object from the Semantic Release context which is extracted via a template function. This includes information about the last and the new release as well as Environment Variables you set yourself. For more information see [the documentation](https://semantic-release.gitbook.io/semantic-release/developer-guide/plugin#context).
+
+#### TOML replacements
+
+For files with type `toml` the `replacements` work like for XML files, but the `key` is a dotted path. The last segment is the key, the segments before it name the table the key lives in. For example consider this `pyproject.toml`:
+
+```toml
+[project]
+name = "my-app"
+version = "0.1.0"  # updated by Semantic Release
+
+[tool.poetry]
+version = "0.1.0"
+```
+
+With the following configuration Semantic Release would update the version in the `[project]` table only:
+
+```json
+{
+  "files": [
+    {
+      "path": "pyproject.toml",
+      "type": "toml",
+      "replacements": [{ "key": "project.version", "value": "${nextRelease.version}" }]
+    }
+  ]
+}
+```
+
+To update the version in the `[tool.poetry]` table use `tool.poetry.version`. A key without a dot like `version` targets a top-level key before the first table.
+
+Only the line of each key is changed. Comments, formatting, the order of keys and everything else in the file stay as they are. The value is written as a TOML string and keeps the quote style of the old value: a single quoted (literal) string stays single quoted unless the new value contains a single quote or a line break. The `value` is a template like for XML files.
+
+The key must exist in the table and hold a single-line string, otherwise the release **fails** with an error. Unlike XML files this is intentional, so a release can not silently pass while the file keeps the old version. As with XML files a replacement whose value renders to an empty string is skipped and logged.
+
+Limitations: the table is found by its `[table]` header, so keys in inline tables (`project = { version = "0.1.0" }`), dotted keys inside a table (`project.version = "0.1.0"`), quoted keys and keys with a multi-line string value are not supported. Arrays of tables (`[[package]]`) can not be addressed either. Lines inside multi-line strings are never taken for a table header or a key.
 
 #### label
 
